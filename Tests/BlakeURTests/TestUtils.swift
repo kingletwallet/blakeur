@@ -7,7 +7,7 @@
 
 import Foundation
 
-@testable import URKit
+@testable import BlakeUR
 
 func makeMessage(len: Int, seed: String = "Wolf") -> Data {
     let rng = Xoshiro256(string: seed)
@@ -16,5 +16,5 @@ func makeMessage(len: Int, seed: String = "Wolf") -> Data {
 
 func makeMessageUR(len: Int, seed: String = "Wolf") -> UR {
     let message = makeMessage(len: len, seed: seed)
-    return try! UR(type: "bytes", untaggedCBOR: message)
+    return try! UR(type: "bytes", bytes: message)
 }

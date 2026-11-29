@@ -7,7 +7,7 @@
 
 import Testing
 import Foundation
-@testable import URKit
+@testable import BlakeUR
 
 struct URTests {
     @Test func testSinglePartUR() throws {

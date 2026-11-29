@@ -6,7 +6,6 @@
 //
 
 import Foundation
-import DCBOR
 
 public enum URError: LocalizedError {
     case invalidType
@@ -27,16 +26,19 @@ public enum URError: LocalizedError {
 
 public struct UR: Equatable, CustomStringConvertible {
     public let type: String
-    public let cbor: CBOR
-    
-    public init(type: String, cbor: CBOR) throws {
+    /// BlakeUR: the encoded CBOR bytes, not a DCBOR value. Interpreting them is up to the
+    /// type-specific accessor (see `cryptoPSBT`).
+    public let cbor: Data
+
+    public init(type: String, cbor: Data) throws {
         guard type.isURType else { throw URError.invalidType }
         self.type = type
         self.cbor = cbor
     }
-    
-    public init<T>(type: String, untaggedCBOR: T) throws where T: CBOREncodable {
-        try self.init(type: type, cbor: untaggedCBOR.cbor)
+
+    /// A UR whose payload is a single CBOR byte string (e.g. "bytes", "crypto-psbt").
+    public init(type: String, bytes: Data) throws {
+        try self.init(type: type, cbor: MiniCBOR.bytes(bytes))
     }
 
     public init(urString: String) throws {

@@ -43,9 +43,9 @@ public final class URDecoder {
     }
 
     static func decode(type: String, body: String) throws -> UR {
+        // BlakeUR: the CBOR is kept as bytes; the type-specific accessor validates it.
         let cborData = try Bytewords.decode(body, style: .minimal)
-        let cbor = try CBOR(cborData)
-        return try UR(type: type, cbor: cbor)
+        return try UR(type: type, cbor: cborData)
     }
 
     let fountainDecoder: FountainDecoder
@@ -100,11 +100,8 @@ public final class URDecoder {
 
             switch fountainDecoder.result {
             case .success(let cborData)?:
-                if let cbor = try? CBOR(cborData) {
-                    result = try! .success(UR(type: type, cbor: cbor))
-                } else {
-                    result = .failure(URError.invalidCBOR)
-                }
+                // BlakeUR: no `try!`; `type` already passed `isURType` in `parse`.
+                result = Result { try UR(type: type, cbor: cborData) }
             case .failure(let error)?:
                 result = .failure(error)
             case nil:

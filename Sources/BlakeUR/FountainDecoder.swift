@@ -240,9 +240,34 @@ public final class FountainDecoder {
         }
     }
 
+    /// BlakeUR: upper bounds for what a first part may announce. The values come from a
+    /// scanned QR code, and URKit trusts them: `seqLen` 0 trips a precondition in
+    /// `RandomSampler`, a `messageLen` beyond the fragments makes `joinFragments` call
+    /// `removeLast` with a negative count, and a huge `seqLen` allocates a set that large.
+    /// All three crash or exhaust the app instead of rejecting the part.
+    public static let maxMessageLen = 1 << 20
+    public static let maxSeqLen = 1 << 16
+
+    /// BlakeUR: the header checks above, plus the length relation the encoder guarantees:
+    /// `seqLen` is exactly the number of `fragmentLen` pieces `messageLen` needs.
+    static func isPlausibleFirstPart(_ part: FountainEncoder.Part) -> Bool {
+        let fragmentLen = part.data.count
+        guard part.seqNum >= 1,
+              (1...maxSeqLen).contains(part.seqLen),
+              (1...maxMessageLen).contains(part.messageLen),
+              fragmentLen >= 1
+        else { return false }
+        // Both products stay far below Int.max given the bounds above and a QR-sized fragment.
+        return (part.seqLen - 1) * fragmentLen < part.messageLen
+            && part.messageLen <= part.seqLen * fragmentLen
+    }
+
     private func validatePart(_ part: FountainEncoder.Part) -> Bool {
+        // BlakeUR: a sequence number of 0 would become fragment index -1.
+        guard part.seqNum >= 1 else { return false }
         // If this is the first part we've seen
         if expectedFragmentIndexes == nil {
+            guard Self.isPlausibleFirstPart(part) else { return false }
             // Record the things that all the other parts we see will have to match to be valid.
             expectedFragmentIndexes = Set(0 ..< part.seqLen)
             expectedMessageLen = part.messageLen

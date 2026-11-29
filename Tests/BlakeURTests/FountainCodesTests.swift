@@ -7,7 +7,7 @@
 
 import Testing
 import Foundation
-@testable import URKit
+@testable import BlakeUR
 
 struct FountainCodesTests {
     @Test func testCRC32() {
@@ -315,15 +315,10 @@ struct FountainCodesTests {
         let part = FountainEncoder.Part(seqNum: 12, seqLen: 8, messageLen: 100, checksum: 0x12345678, data: Data([1,5,3,3,5]))
         let cbor = part.cbor
         #expect(cbor.hex == "850c0818641a12345678450105030305")
-        #expect(try! CBOR(cbor).diagnostic() == """
-        [
-           12,
-           8,
-           100,
-           305419896,
-           h'0105030305'
-        ]
-        """)
+        // BlakeUR: DCBOR's diagnostic() is gone; check the same five fields via MiniCBOR.
+        let decoded = try FountainEncoder.Part(cbor: cbor)
+        #expect(decoded.seqNum == 12 && decoded.seqLen == 8 && decoded.messageLen == 100)
+        #expect(decoded.checksum == 305419896 && decoded.data == Data([1,5,3,3,5]))
         let part2 = try FountainEncoder.Part(cbor: cbor)
         let cbor2 = part2.cbor
         #expect(cbor == cbor2)

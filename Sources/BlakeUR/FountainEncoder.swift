@@ -6,7 +6,6 @@
 //
 
 import Foundation
-import DCBOR
 
 // Implements Luby transform code rateless coding
 // https://en.wikipedia.org/wiki/Luby_transform_code
@@ -64,38 +63,29 @@ public final class FountainEncoder {
             self.data = data
         }
 
+        // BlakeUR: decoded with MiniCBOR instead of DCBOR. The input comes from a scanned QR
+        // code, so every value is range checked; URKit's `UInt32(n)` and `Int(n)` trap on
+        // out-of-range values and would crash the app instead of rejecting the part.
         public init(cbor: Data) throws {
-            guard let decoded = try? CBOR(cbor) else { throw FountainEncoderError.invalidPartHeader }
-            guard case let CBOR.array(a) = decoded,
-                  a.count == 5 else { throw FountainEncoderError.invalidPartHeader }
-            var seqNum: UInt32!
-            var seqLen: Int!
-            var messageLen: Int!
-            var checksum: UInt32!
-            var data: Data!
-            for (index, elem) in a.enumerated() {
-                switch index {
-                case 0:
-                    guard case let CBOR.unsigned(n) = elem else { throw FountainEncoderError.invalidPartHeader }
-                    seqNum = UInt32(n)
-                case 1:
-                    guard case let CBOR.unsigned(n) = elem else { throw FountainEncoderError.invalidPartHeader }
-                    seqLen = Int(n)
-                case 2:
-                    guard case let CBOR.unsigned(n) = elem else { throw FountainEncoderError.invalidPartHeader }
-                    messageLen = Int(n)
-                case 3:
-                    guard case let CBOR.unsigned(n) = elem else { throw FountainEncoderError.invalidPartHeader }
-                    checksum = UInt32(n)
-                case 4:
-                    guard case let CBOR.bytes(d) = elem else { throw FountainEncoderError.invalidPartHeader }
-                    data = Data(d)
-                default:
-                    fatalError()
-                }
+            do {
+                var r = MiniCBOR.Reader(cbor)
+                guard try r.readArrayCount() == 5 else { throw FountainEncoderError.invalidPartHeader }
+                let seqNum = try r.readUnsigned()
+                let seqLen = try r.readUnsigned()
+                let messageLen = try r.readUnsigned()
+                let checksum = try r.readUnsigned()
+                let data = try r.readBytes()
+                try r.requireEnd()
+                guard seqNum <= UInt64(UInt32.max),
+                      checksum <= UInt64(UInt32.max),
+                      seqLen <= UInt64(Int32.max),
+                      messageLen <= UInt64(Int32.max)
+                else { throw FountainEncoderError.invalidPartHeader }
+                self.init(seqNum: UInt32(seqNum), seqLen: Int(seqLen), messageLen: Int(messageLen),
+                          checksum: UInt32(checksum), data: data)
+            } catch is MiniCBORError {
+                throw FountainEncoderError.invalidPartHeader
             }
-            guard seqNum != nil, seqLen != nil, messageLen != nil, checksum != nil, data != nil else { throw FountainEncoderError.invalidPartHeader }
-            self.init(seqNum: seqNum, seqLen: seqLen, messageLen: messageLen, checksum: checksum, data: data)
         }
 
         public var description: String {
@@ -103,13 +93,13 @@ public final class FountainEncoder {
         }
 
         public var cbor: Data {
-            [
-                seqNum,
-                seqLen,
-                messageLen,
-                checksum,
-                data
-            ].cborData
+            MiniCBOR.array([
+                MiniCBOR.unsigned(UInt64(seqNum)),
+                MiniCBOR.unsigned(UInt64(seqLen)),
+                MiniCBOR.unsigned(UInt64(messageLen)),
+                MiniCBOR.unsigned(UInt64(checksum)),
+                MiniCBOR.bytes(data)
+            ])
         }
     }
 
